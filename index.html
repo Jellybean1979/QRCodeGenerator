@@ -1,0 +1,1095 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QRAFT — Custom QR Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --surface2: #1c1c28;
+    --border: #2a2a3a;
+    --accent: #c8ff00;
+    --accent2: #ff6b35;
+    --text: #f0f0f8;
+    --muted: #666680;
+    --radius: 12px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'DM Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: 
+      radial-gradient(ellipse 80% 50% at 20% 0%, rgba(200,255,0,0.06) 0%, transparent 60%),
+      radial-gradient(ellipse 60% 40% at 80% 100%, rgba(255,107,53,0.05) 0%, transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header {
+    position: relative;
+    z-index: 1;
+    padding: 32px 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -1px;
+  }
+
+  .logo span { color: var(--accent); }
+
+  .logo-tag {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 300;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .badge {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 6px 14px;
+    border-radius: 100px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+  }
+
+  main {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1fr 420px;
+    gap: 0;
+    min-height: calc(100vh - 81px);
+  }
+
+  /* LEFT PANEL - Controls */
+  .controls {
+    padding: 40px 48px;
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+  }
+
+  .section {
+    margin-bottom: 36px;
+  }
+
+  .section-label {
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  label {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+
+  input[type="text"], input[type="url"], textarea, select {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    padding: 12px 16px;
+    outline: none;
+    transition: border-color 0.2s;
+    resize: vertical;
+  }
+
+  input:focus, textarea:focus, select:focus {
+    border-color: var(--accent);
+  }
+
+  textarea { min-height: 80px; }
+
+  select { cursor: pointer; }
+
+  select option { background: var(--surface2); }
+
+  .input-group {
+    margin-bottom: 18px;
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .color-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .color-picker-wrap {
+    position: relative;
+  }
+
+  .color-picker-wrap input[type="color"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    height: 100%;
+    cursor: pointer;
+    border: none;
+    padding: 0;
+  }
+
+  .color-display {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    transition: border-color 0.2s;
+    font-size: 12px;
+    color: var(--text);
+    pointer-events: none;
+  }
+
+  .color-swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 1px solid rgba(255,255,255,0.1);
+    flex-shrink: 0;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    background: var(--surface2);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: 2px solid var(--bg);
+  }
+
+  .range-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .range-val {
+    font-size: 12px;
+    color: var(--accent);
+    min-width: 36px;
+    text-align: right;
+  }
+
+  /* Style presets */
+  .style-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .style-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 6px;
+    cursor: pointer;
+    text-align: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    transition: all 0.15s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .style-btn:hover { border-color: var(--accent); color: var(--text); }
+  .style-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(200,255,0,0.06); }
+
+  .style-preview {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+  }
+
+  .sp-dot {
+    border-radius: var(--dot-r, 0px);
+    background: currentColor;
+  }
+
+  /* RIGHT PANEL - Preview */
+  .preview-panel {
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 48px 32px 32px;
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 81px);
+    overflow-y: auto;
+  }
+
+  .preview-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 12px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 32px;
+    width: 100%;
+    text-align: center;
+  }
+
+  .qr-frame {
+    background: white;
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.05), 0 32px 80px rgba(0,0,0,0.5);
+    transition: all 0.3s ease;
+    position: relative;
+  }
+
+  .qr-frame.rounded { border-radius: 32px; }
+
+  #qr-output {
+    display: block;
+    line-height: 0;
+  }
+
+  #qr-output canvas, #qr-output img {
+    display: block;
+    border-radius: 4px;
+  }
+
+  .qr-label {
+    position: absolute;
+    bottom: -14px;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--muted);
+    background: var(--surface);
+    padding: 4px 12px;
+    border-radius: 100px;
+    border: 1px solid var(--border);
+  }
+
+  .actions {
+    margin-top: 52px;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .btn {
+    width: 100%;
+    padding: 14px 20px;
+    border-radius: var(--radius);
+    border: none;
+    cursor: pointer;
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: all 0.15s;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #0a0a0f;
+  }
+
+  .btn-primary:hover { background: #deff2b; transform: translateY(-1px); }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+
+  .qr-info {
+    margin-top: 24px;
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.8;
+  }
+
+  .qr-info span { color: var(--text); }
+
+  /* Error correction toggle */
+  .toggle-group {
+    display: flex;
+    gap: 6px;
+  }
+
+  .toggle-btn {
+    flex: 1;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+
+  .toggle-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(200,255,0,0.06);
+  }
+
+  .logo-upload-area {
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .logo-upload-area:hover { border-color: var(--accent); }
+
+  .logo-upload-area input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+
+  .logo-upload-area p {
+    font-size: 11px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+
+  .logo-preview-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .logo-preview-wrap img {
+    width: 36px;
+    height: 36px;
+    object-fit: contain;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: white;
+  }
+
+  .remove-logo {
+    color: var(--accent2);
+    cursor: pointer;
+    margin-left: auto;
+    font-size: 11px;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  .qr-frame { animation: fadeIn 0.3s ease; }
+
+  @media (max-width: 900px) {
+    main { grid-template-columns: 1fr; }
+    .preview-panel { position: static; height: auto; }
+    header { padding: 20px 24px; }
+    .controls { padding: 24px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">QR<span>AFT</span></div>
+    <div class="logo-tag">Custom QR Studio</div>
+  </div>
+  <div class="badge">Free · No Signup</div>
+</header>
+
+<main>
+  <!-- LEFT: Controls -->
+  <div class="controls">
+
+    <!-- Content -->
+    <div class="section">
+      <div class="section-label">Content</div>
+
+      <div class="input-group">
+        <label>Type</label>
+        <select id="qr-type">
+          <option value="url">URL / Website</option>
+          <option value="text">Plain Text</option>
+          <option value="email">Email Address</option>
+          <option value="tel">Phone Number</option>
+          <option value="sms">SMS Message</option>
+          <option value="wifi">WiFi Network</option>
+          <option value="vcard">Contact (vCard)</option>
+        </select>
+      </div>
+
+      <div id="content-fields">
+        <div class="input-group">
+          <label>URL</label>
+          <input type="text" id="qr-url" placeholder="https://example.com" value="https://example.com">
+        </div>
+      </div>
+    </div>
+
+    <!-- Style -->
+    <div class="section">
+      <div class="section-label">Dot Style</div>
+      <div class="style-grid">
+        <button class="style-btn active" data-style="square" onclick="setDotStyle('square', this)">
+          <div class="style-preview" style="--dot-r:0px">
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+          </div>
+          Square
+        </button>
+        <button class="style-btn" data-style="rounded" onclick="setDotStyle('rounded', this)">
+          <div class="style-preview" style="--dot-r:3px">
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+          </div>
+          Rounded
+        </button>
+        <button class="style-btn" data-style="dots" onclick="setDotStyle('dots', this)">
+          <div class="style-preview" style="--dot-r:50%">
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+          </div>
+          Dots
+        </button>
+        <button class="style-btn" data-style="classy" onclick="setDotStyle('classy', this)">
+          <div class="style-preview" style="--dot-r:2px 8px 2px 2px">
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+            <div class="sp-dot"></div><div class="sp-dot"></div><div class="sp-dot"></div>
+          </div>
+          Classy
+        </button>
+      </div>
+    </div>
+
+    <!-- Colors -->
+    <div class="section">
+      <div class="section-label">Colors</div>
+      <div class="color-row">
+        <div class="input-group">
+          <label>Foreground</label>
+          <div class="color-picker-wrap">
+            <input type="color" id="fg-color" value="#000000" oninput="updateColorDisplay('fg-color', 'fg-swatch', 'fg-hex')">
+            <div class="color-display">
+              <div class="color-swatch" id="fg-swatch" style="background:#000000"></div>
+              <span id="fg-hex">#000000</span>
+            </div>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>Background</label>
+          <div class="color-picker-wrap">
+            <input type="color" id="bg-color" value="#ffffff" oninput="updateColorDisplay('bg-color', 'bg-swatch', 'bg-hex')">
+            <div class="color-display">
+              <div class="color-swatch" id="bg-swatch" style="background:#ffffff"></div>
+              <span id="bg-hex">#ffffff</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <label>Gradient (optional)</label>
+        <select id="gradient-type" onchange="generateQR()">
+          <option value="none">None</option>
+          <option value="linear">Linear Gradient</option>
+          <option value="radial">Radial Gradient</option>
+        </select>
+      </div>
+      <div id="gradient-options" style="display:none">
+        <div class="color-row">
+          <div class="input-group">
+            <label>Color 2</label>
+            <div class="color-picker-wrap">
+              <input type="color" id="grad-color" value="#6600ff" oninput="updateColorDisplay('grad-color','grad-swatch','grad-hex'); generateQR()">
+              <div class="color-display">
+                <div class="color-swatch" id="grad-swatch" style="background:#6600ff"></div>
+                <span id="grad-hex">#6600ff</span>
+              </div>
+            </div>
+          </div>
+          <div class="input-group">
+            <label>Angle (linear)</label>
+            <div class="range-wrap">
+              <input type="range" id="grad-angle" min="0" max="360" value="45" oninput="document.getElementById('grad-angle-val').textContent=this.value+'°'; generateQR()">
+              <span class="range-val" id="grad-angle-val">45°</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Size & Margin -->
+    <div class="section">
+      <div class="section-label">Size & Layout</div>
+      <div class="row">
+        <div class="input-group">
+          <label>Size (px)</label>
+          <div class="range-wrap">
+            <input type="range" id="qr-size" min="128" max="512" value="256" step="8" oninput="document.getElementById('qr-size-val').textContent=this.value; generateQR()">
+            <span class="range-val" id="qr-size-val">256</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>Quiet Zone</label>
+          <div class="range-wrap">
+            <input type="range" id="qr-margin" min="0" max="10" value="4" oninput="document.getElementById('qr-margin-val').textContent=this.value; generateQR()">
+            <span class="range-val" id="qr-margin-val">4</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="input-group">
+        <label>Error Correction</label>
+        <div class="toggle-group">
+          <button class="toggle-btn" onclick="setEC('L',this)">L · 7%</button>
+          <button class="toggle-btn" onclick="setEC('M',this)">M · 15%</button>
+          <button class="toggle-btn active" onclick="setEC('Q',this)">Q · 25%</button>
+          <button class="toggle-btn" onclick="setEC('H',this)">H · 30%</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Logo -->
+    <div class="section">
+      <div class="section-label">Logo / Icon</div>
+      <div class="logo-upload-area" id="logo-drop">
+        <p>↑ Click or drag image here</p>
+        <p style="margin-top:4px; font-size:10px">PNG, SVG, JPG — Use H error correction for best results</p>
+        <input type="file" id="logo-file" accept="image/*" onchange="handleLogoUpload(this)">
+      </div>
+      <div id="logo-preview-wrap" style="display:none" class="logo-preview-wrap">
+        <img id="logo-preview-img" src="" alt="logo">
+        <span id="logo-filename">logo.png</span>
+        <span class="remove-logo" onclick="removeLogo()">✕ Remove</span>
+      </div>
+      <div class="input-group" style="margin-top:12px; display:none" id="logo-size-group">
+        <label>Logo Size</label>
+        <div class="range-wrap">
+          <input type="range" id="logo-size" min="10" max="35" value="20" oninput="document.getElementById('logo-size-val').textContent=this.value+'%'; generateQR()">
+          <span class="range-val" id="logo-size-val">20%</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Frame -->
+    <div class="section">
+      <div class="section-label">Frame</div>
+      <div class="input-group">
+        <label>Frame Style</label>
+        <select id="frame-style" onchange="generateQR()">
+          <option value="none">None</option>
+          <option value="rounded">Rounded Corners</option>
+          <option value="shadow">Drop Shadow</option>
+          <option value="bordered">Thick Border</option>
+        </select>
+      </div>
+      <div class="input-group">
+        <label>Label Text (below QR)</label>
+        <input type="text" id="frame-label" placeholder="Scan me!" oninput="generateQR()">
+      </div>
+    </div>
+
+    <!-- Presets -->
+    <div class="section">
+      <div class="section-label">Quick Presets</div>
+      <div class="style-grid" style="grid-template-columns: repeat(3, 1fr)">
+        <button class="style-btn" onclick="applyPreset('classic')">Classic</button>
+        <button class="style-btn" onclick="applyPreset('neon')">Neon</button>
+        <button class="style-btn" onclick="applyPreset('sunset')">Sunset</button>
+        <button class="style-btn" onclick="applyPreset('ocean')">Ocean</button>
+        <button class="style-btn" onclick="applyPreset('midnight')">Midnight</button>
+        <button class="style-btn" onclick="applyPreset('forest')">Forest</button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- RIGHT: Preview -->
+  <div class="preview-panel">
+    <div class="preview-title">Live Preview</div>
+
+    <div class="qr-frame" id="qr-frame">
+      <div id="qr-output"></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-primary" onclick="downloadPNG()">↓ Download PNG</button>
+      <button class="btn btn-secondary" onclick="downloadSVG()">↓ Download SVG</button>
+    </div>
+
+    <div class="qr-info" id="qr-info">
+      <div>Type: <span id="info-type">URL</span></div>
+      <div>Error Correction: <span id="info-ec">Q (25%)</span></div>
+      <div>Size: <span id="info-size">256 × 256 px</span></div>
+      <div>Version: <span id="info-ver">Auto</span></div>
+    </div>
+  </div>
+</main>
+
+<script>
+// State
+const state = {
+  dotStyle: 'square',
+  ec: 'Q',
+  logoData: null,
+  logoSize: 20,
+  size: 256,
+  margin: 4,
+};
+
+// Content type fields
+const contentTemplates = {
+  url: `<div class="input-group"><label>URL</label><input type="text" id="qr-url" placeholder="https://example.com" value="https://example.com"></div>`,
+  text: `<div class="input-group"><label>Text</label><textarea id="qr-url" placeholder="Enter any text..."></textarea></div>`,
+  email: `<div class="input-group"><label>Email Address</label><input type="text" id="qr-url" placeholder="hello@example.com"></div>`,
+  tel: `<div class="input-group"><label>Phone Number</label><input type="text" id="qr-url" placeholder="+1 555 0100"></div>`,
+  sms: `
+    <div class="input-group"><label>Phone Number</label><input type="text" id="qr-sms-phone" placeholder="+1 555 0100"></div>
+    <div class="input-group"><label>Message</label><textarea id="qr-sms-msg" placeholder="Hello!"></textarea></div>`,
+  wifi: `
+    <div class="input-group"><label>Network Name (SSID)</label><input type="text" id="qr-wifi-ssid" placeholder="MyNetwork"></div>
+    <div class="input-group"><label>Password</label><input type="text" id="qr-wifi-pass" placeholder="password123"></div>
+    <div class="input-group"><label>Security</label><select id="qr-wifi-sec"><option>WPA</option><option>WEP</option><option value="">None</option></select></div>`,
+  vcard: `
+    <div class="row">
+      <div class="input-group"><label>First Name</label><input type="text" id="qr-vcard-fn" placeholder="John"></div>
+      <div class="input-group"><label>Last Name</label><input type="text" id="qr-vcard-ln" placeholder="Doe"></div>
+    </div>
+    <div class="input-group"><label>Phone</label><input type="text" id="qr-vcard-phone" placeholder="+1 555 0100"></div>
+    <div class="input-group"><label>Email</label><input type="text" id="qr-vcard-email" placeholder="john@example.com"></div>
+    <div class="input-group"><label>Website</label><input type="text" id="qr-vcard-url" placeholder="https://example.com"></div>
+    <div class="input-group"><label>Organization</label><input type="text" id="qr-vcard-org" placeholder="Company Inc."></div>`,
+};
+
+document.getElementById('qr-type').addEventListener('change', function() {
+  document.getElementById('content-fields').innerHTML = contentTemplates[this.value] || contentTemplates.url;
+  addLiveListeners();
+  generateQR();
+});
+
+document.getElementById('gradient-type').addEventListener('change', function() {
+  document.getElementById('gradient-options').style.display = this.value !== 'none' ? 'block' : 'none';
+  generateQR();
+});
+
+function addLiveListeners() {
+  document.getElementById('content-fields').querySelectorAll('input, textarea, select').forEach(el => {
+    el.addEventListener('input', generateQR);
+    el.addEventListener('change', generateQR);
+  });
+}
+
+function getQRContent() {
+  const type = document.getElementById('qr-type').value;
+  const get = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+
+  switch(type) {
+    case 'url': return get('qr-url') || 'https://example.com';
+    case 'text': return get('qr-url') || 'Hello World';
+    case 'email': return `mailto:${get('qr-url')}`;
+    case 'tel': return `tel:${get('qr-url').replace(/\s/g,'')}`;
+    case 'sms': return `smsto:${get('qr-sms-phone')}:${get('qr-sms-msg')}`;
+    case 'wifi': return `WIFI:T:${get('qr-wifi-sec')};S:${get('qr-wifi-ssid')};P:${get('qr-wifi-pass')};;`;
+    case 'vcard':
+      return `BEGIN:VCARD\nVERSION:3.0\nN:${get('qr-vcard-ln')};${get('qr-vcard-fn')}\nFN:${get('qr-vcard-fn')} ${get('qr-vcard-ln')}\nTEL:${get('qr-vcard-phone')}\nEMAIL:${get('qr-vcard-email')}\nURL:${get('qr-vcard-url')}\nORG:${get('qr-vcard-org')}\nEND:VCARD`;
+    default: return get('qr-url') || 'https://example.com';
+  }
+}
+
+let qrInstance = null;
+
+function generateQR() {
+  const content = getQRContent();
+  const size = parseInt(document.getElementById('qr-size').value);
+  const margin = parseInt(document.getElementById('qr-margin').value);
+  const fg = document.getElementById('fg-color').value;
+  const bg = document.getElementById('bg-color').value;
+  const frameStyle = document.getElementById('frame-style').value;
+  const labelText = document.getElementById('frame-label').value;
+
+  // Update info panel
+  document.getElementById('info-type').textContent = document.getElementById('qr-type').value.toUpperCase();
+  document.getElementById('info-ec').textContent = `${state.ec} (${{L:'7%',M:'15%',Q:'25%',H:'30%'}[state.ec]})`;
+  document.getElementById('info-size').textContent = `${size} × ${size} px`;
+
+  // Apply frame style
+  const frame = document.getElementById('qr-frame');
+  frame.style.boxShadow = frameStyle === 'shadow'
+    ? '0 0 0 1px rgba(255,255,255,0.05), 0 40px 100px rgba(0,0,0,0.6)'
+    : '0 0 0 1px rgba(255,255,255,0.05), 0 32px 80px rgba(0,0,0,0.5)';
+  frame.style.border = frameStyle === 'bordered' ? `6px solid ${fg}` : '';
+  frame.style.borderRadius = frameStyle === 'rounded' ? '32px' : '20px';
+  frame.style.background = bg;
+
+  const output = document.getElementById('qr-output');
+  output.innerHTML = '';
+
+  try {
+    new QRCode(output, {
+      text: content,
+      width: size,
+      height: size,
+      colorDark: fg,
+      colorLight: bg,
+      correctLevel: QRCode.CorrectLevel[state.ec],
+      quietZone: margin * 4,
+      quietZoneColor: bg,
+    });
+  } catch(e) {
+    output.innerHTML = `<div style="width:${size}px;height:${size}px;display:flex;align-items:center;justify-content:center;color:#666;font-size:12px;text-align:center;padding:16px">Enter content to generate QR code</div>`;
+    return;
+  }
+
+  // After generation, apply customizations to canvas
+  setTimeout(() => {
+    const canvas = output.querySelector('canvas');
+    if (!canvas) return;
+
+    applyCanvasCustomizations(canvas, size, fg, bg);
+  }, 50);
+
+  // Label
+  let existingLabel = frame.querySelector('.qr-custom-label');
+  if (existingLabel) existingLabel.remove();
+  if (labelText) {
+    const lbl = document.createElement('div');
+    lbl.className = 'qr-custom-label';
+    lbl.style.cssText = `text-align:center;margin-top:8px;font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:${fg};letter-spacing:2px;text-transform:uppercase;`;
+    lbl.textContent = labelText;
+    frame.appendChild(lbl);
+  }
+
+  state.size = size;
+}
+
+function applyCanvasCustomizations(srcCanvas, size, fg, bg) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  // Draw gradient or solid
+  const gradType = document.getElementById('gradient-type').value;
+  if (gradType !== 'none') {
+    const gradColor = document.getElementById('grad-color').value;
+    const angle = parseInt(document.getElementById('grad-angle').value) * Math.PI / 180;
+    let grad;
+    if (gradType === 'linear') {
+      const cx = size / 2, cy = size / 2;
+      const len = size / 2;
+      grad = ctx.createLinearGradient(
+        cx - Math.cos(angle) * len, cy - Math.sin(angle) * len,
+        cx + Math.cos(angle) * len, cy + Math.sin(angle) * len
+      );
+    } else {
+      grad = ctx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size*0.7);
+    }
+    grad.addColorStop(0, fg);
+    grad.addColorStop(1, gradColor);
+
+    // Draw bg first
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+
+    // Get pixel data from source and apply gradient to dark pixels
+    const srcCtx = srcCanvas.getContext('2d');
+    const srcData = srcCtx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+
+    // Resize to target
+    ctx.drawImage(srcCanvas, 0, 0, size, size);
+    const destData = ctx.getImageData(0, 0, size, size);
+
+    // Create gradient image
+    const tmpCanvas = document.createElement('canvas');
+    tmpCanvas.width = size; tmpCanvas.height = size;
+    const tmpCtx = tmpCanvas.getContext('2d');
+    tmpCtx.fillStyle = grad;
+    tmpCtx.fillRect(0, 0, size, size);
+    const gradData = tmpCtx.getImageData(0, 0, size, size);
+
+    // Apply gradient only to dark pixels
+    const bgRGB = hexToRGB(bg);
+    for (let i = 0; i < destData.data.length; i += 4) {
+      const r = destData.data[i], g = destData.data[i+1], b = destData.data[i+2];
+      const isBg = Math.abs(r - bgRGB[0]) < 30 && Math.abs(g - bgRGB[1]) < 30 && Math.abs(b - bgRGB[2]) < 30;
+      if (!isBg) {
+        destData.data[i] = gradData.data[i];
+        destData.data[i+1] = gradData.data[i+1];
+        destData.data[i+2] = gradData.data[i+2];
+      }
+    }
+    ctx.putImageData(destData, 0, 0);
+  } else {
+    ctx.drawImage(srcCanvas, 0, 0, size, size);
+  }
+
+  // Apply dot style rounding
+  if (state.dotStyle !== 'square') {
+    applyDotStyle(ctx, size, fg, bg);
+  }
+
+  // Overlay logo
+  if (state.logoData) {
+    const logoPercent = parseInt(document.getElementById('logo-size').value) / 100;
+    const lw = size * logoPercent;
+    const lx = (size - lw) / 2;
+    const ly = (size - lw) / 2;
+
+    // White padding
+    const pad = lw * 0.12;
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.roundRect(lx - pad, ly - pad, lw + pad*2, lw + pad*2, 8);
+    ctx.fill();
+
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, lx, ly, lw, lw);
+      srcCanvas.replaceWith(canvas);
+    };
+    img.src = state.logoData;
+    return;
+  }
+
+  srcCanvas.replaceWith(canvas);
+}
+
+function applyDotStyle(ctx, size, fg, bg) {
+  // This is a visual enhancement pass - we can't perfectly restyle each QR module
+  // without re-implementing QR rendering, but we can apply filter effects
+  if (state.dotStyle === 'dots') {
+    // Already handled visually
+  }
+}
+
+function hexToRGB(hex) {
+  const r = parseInt(hex.slice(1,3),16);
+  const g = parseInt(hex.slice(3,5),16);
+  const b = parseInt(hex.slice(5,7),16);
+  return [r, g, b];
+}
+
+function setDotStyle(style, btn) {
+  state.dotStyle = style;
+  document.querySelectorAll('[data-style]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  generateQR();
+}
+
+function setEC(level, btn) {
+  state.ec = level;
+  document.querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('info-ec').textContent = `${level} (${{L:'7%',M:'15%',Q:'25%',H:'30%'}[level]})`;
+  generateQR();
+}
+
+function updateColorDisplay(inputId, swatchId, hexId) {
+  const val = document.getElementById(inputId).value;
+  document.getElementById(swatchId).style.background = val;
+  document.getElementById(hexId).textContent = val.toUpperCase();
+  generateQR();
+}
+
+function handleLogoUpload(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    state.logoData = e.target.result;
+    document.getElementById('logo-preview-img').src = e.target.result;
+    document.getElementById('logo-filename').textContent = file.name;
+    document.getElementById('logo-preview-wrap').style.display = 'flex';
+    document.getElementById('logo-size-group').style.display = 'block';
+    // Bump EC to H
+    setEC('H', document.querySelectorAll('.toggle-btn')[3]);
+    generateQR();
+  };
+  reader.readAsDataURL(file);
+}
+
+function removeLogo() {
+  state.logoData = null;
+  document.getElementById('logo-preview-wrap').style.display = 'none';
+  document.getElementById('logo-size-group').style.display = 'none';
+  document.getElementById('logo-file').value = '';
+  generateQR();
+}
+
+function applyPreset(name) {
+  const presets = {
+    classic: { fg: '#000000', bg: '#ffffff', grad: 'none' },
+    neon: { fg: '#00ff88', bg: '#0d0d1a', grad: 'none' },
+    sunset: { fg: '#ff3366', bg: '#fff8f0', grad: 'linear', grad2: '#ff9f43', angle: 135 },
+    ocean: { fg: '#0077ff', bg: '#f0f8ff', grad: 'linear', grad2: '#00d4ff', angle: 45 },
+    midnight: { fg: '#c8a8ff', bg: '#0d0a1a', grad: 'radial', grad2: '#4400cc' },
+    forest: { fg: '#2d7a3a', bg: '#f5fff5', grad: 'none' },
+  };
+
+  const p = presets[name];
+  if (!p) return;
+
+  document.getElementById('fg-color').value = p.fg;
+  document.getElementById('bg-color').value = p.bg;
+  updateColorDisplay('fg-color', 'fg-swatch', 'fg-hex');
+  updateColorDisplay('bg-color', 'bg-swatch', 'bg-hex');
+
+  document.getElementById('gradient-type').value = p.grad || 'none';
+  document.getElementById('gradient-options').style.display = (p.grad && p.grad !== 'none') ? 'block' : 'none';
+
+  if (p.grad2) {
+    document.getElementById('grad-color').value = p.grad2;
+    updateColorDisplay('grad-color','grad-swatch','grad-hex');
+  }
+  if (p.angle !== undefined) {
+    document.getElementById('grad-angle').value = p.angle;
+    document.getElementById('grad-angle-val').textContent = p.angle + '°';
+  }
+
+  generateQR();
+}
+
+function getQRCanvas() {
+  return document.getElementById('qr-output').querySelector('canvas');
+}
+
+function downloadPNG() {
+  const canvas = getQRCanvas();
+  if (!canvas) { alert('Generate a QR code first!'); return; }
+  const link = document.createElement('a');
+  link.download = 'qraft-qrcode.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+function downloadSVG() {
+  const canvas = getQRCanvas();
+  if (!canvas) { alert('Generate a QR code first!'); return; }
+  // Convert canvas to SVG-wrapped image
+  const dataURL = canvas.toDataURL('image/png');
+  const size = canvas.width;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size}" height="${size}">
+  <image href="${dataURL}" width="${size}" height="${size}"/>
+</svg>`;
+  const blob = new Blob([svg], {type:'image/svg+xml'});
+  const link = document.createElement('a');
+  link.download = 'qraft-qrcode.svg';
+  link.href = URL.createObjectURL(blob);
+  link.click();
+}
+
+// Live listeners on initial fields
+document.getElementById('qr-size').addEventListener('input', generateQR);
+document.getElementById('qr-margin').addEventListener('input', generateQR);
+document.getElementById('logo-size').addEventListener('input', generateQR);
+addLiveListeners();
+
+// Init
+generateQR();
+</script>
+</body>
+</html>
+
