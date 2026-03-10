@@ -492,8 +492,16 @@
   <div>
     <div class="logo">QR<span>AFT</span></div>
     <div class="logo-tag">Custom QR Studio</div>
+    <strong id="versionTag" style="font-size: 0.8em; display: block;">
+      by Gary Langley — loading version…
+    </strong>
   </div>
-  <div class="badge">Free · No Signup</div>
+  <div style="text-align:right">
+    <div class="badge">Free · No Signup</div>
+    <strong id="versionTag" style="font-size: 0.8em; display: block; color: var(--muted); margin-top: 6px; font-family: inherit;">
+      by Gary Langley — loading version…
+    </strong>
+  </div>
 </header>
 
 <main>
@@ -514,6 +522,7 @@
           <option value="sms">SMS Message</option>
           <option value="wifi">WiFi Network</option>
           <option value="vcard">Contact (vCard)</option>
+          <option value="image">Image File (PNG / JPG)</option>
         </select>
       </div>
 
@@ -762,6 +771,34 @@ const contentTemplates = {
     <div class="input-group"><label>Email</label><input type="text" id="qr-vcard-email" placeholder="john@example.com"></div>
     <div class="input-group"><label>Website</label><input type="text" id="qr-vcard-url" placeholder="https://example.com"></div>
     <div class="input-group"><label>Organization</label><input type="text" id="qr-vcard-org" placeholder="Company Inc."></div>`,
+  image: `
+    <div class="input-group">
+      <label>Encoding Method</label>
+      <select id="img-method" onchange="toggleImageMethod()">
+        <option value="url">Hosted URL (recommended — most scannable)</option>
+        <option value="base64">Embed File as Base64 (offline, tiny files only)</option>
+      </select>
+    </div>
+    <div id="img-url-fields">
+      <div class="input-group">
+        <label>Image URL</label>
+        <input type="text" id="qr-img-url" placeholder="https://example.com/photo.png">
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:4px;line-height:1.6">
+        🔗 The QR code will encode the URL. Anyone scanning it will be taken directly to the image.
+      </p>
+    </div>
+    <div id="img-file-fields" style="display:none">
+      <div class="logo-upload-area" id="img-upload-area" style="margin-bottom:8px">
+        <p>↑ Click or drag PNG / JPG here</p>
+        <p style="margin-top:4px;font-size:10px">Keep files under 500 bytes for reliable scanning</p>
+        <input type="file" id="img-file-input" accept="image/png,image/jpeg,image/gif,image/webp" onchange="handleImageFileUpload(this)">
+      </div>
+      <div id="img-file-status" style="display:none;padding:10px 12px;border-radius:8px;font-size:11px;line-height:1.7;border:1px solid var(--border)"></div>
+      <p style="font-size:11px;color:var(--muted);margin-top:8px;line-height:1.6">
+        ⚠️ QR codes hold max ~2,900 bytes. Images are Base64-encoded (~1.33× file size). Best for tiny icons or favicons only.
+      </p>
+    </div>`,
 };
 
 document.getElementById('qr-type').addEventListener('change', function() {
@@ -795,11 +832,71 @@ function getQRContent() {
     case 'wifi': return `WIFI:T:${get('qr-wifi-sec')};S:${get('qr-wifi-ssid')};P:${get('qr-wifi-pass')};;`;
     case 'vcard':
       return `BEGIN:VCARD\nVERSION:3.0\nN:${get('qr-vcard-ln')};${get('qr-vcard-fn')}\nFN:${get('qr-vcard-fn')} ${get('qr-vcard-ln')}\nTEL:${get('qr-vcard-phone')}\nEMAIL:${get('qr-vcard-email')}\nURL:${get('qr-vcard-url')}\nORG:${get('qr-vcard-org')}\nEND:VCARD`;
+    case 'image': {
+      const method = document.getElementById('img-method') ? document.getElementById('img-method').value : 'url';
+      if (method === 'url') return get('qr-img-url') || 'https://example.com/image.png';
+      return window._imageBase64Data || 'data:image/png;base64,...';
+    }
     default: return get('qr-url') || 'https://example.com';
   }
 }
 
 let qrInstance = null;
+window._imageBase64Data = null;
+
+function toggleImageMethod() {
+  const method = document.getElementById('img-method').value;
+  document.getElementById('img-url-fields').style.display = method === 'url' ? 'block' : 'none';
+  document.getElementById('img-file-fields').style.display = method === 'base64' ? 'block' : 'none';
+  generateQR();
+}
+
+function handleImageFileUpload(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const base64 = e.target.result; // full data URL
+    const byteSize = Math.round((base64.length * 3) / 4);
+    window._imageBase64Data = base64;
+
+    const statusEl = document.getElementById('img-file-status');
+    statusEl.style.display = 'block';
+
+    // Capacity assessment
+    let assessment, color;
+    if (byteSize <= 800) {
+      assessment = '✅ Excellent — very likely to scan reliably.';
+      color = '#1a4428';
+    } else if (byteSize <= 1800) {
+      assessment = '⚠️ Marginal — may scan on high-end readers. Use H error correction.';
+      color = '#4a3200';
+    } else if (byteSize <= 2953) {
+      assessment = '🔴 Too large — will generate a very dense QR. Most scanners will fail.';
+      color = '#4a1a1a';
+    } else {
+      assessment = '🚫 Exceeds QR capacity (~2,953 bytes max). Cannot encode this file.';
+      color = '#4a1a1a';
+    }
+
+    statusEl.style.background = color;
+    statusEl.style.color = '#f0f0f8';
+    statusEl.style.borderColor = 'transparent';
+    statusEl.innerHTML = `
+      <strong>${file.name}</strong><br>
+      File size: ${byteSize.toLocaleString()} bytes &nbsp;|&nbsp; QR capacity: 2,953 bytes<br>
+      ${assessment}
+    `;
+
+    // Auto-bump to H error correction for best chance
+    if (byteSize <= 2953) {
+      setEC('H', document.querySelectorAll('.toggle-btn')[3]);
+    }
+
+    generateQR();
+  };
+  reader.readAsDataURL(file);
+}
 
 function generateQR() {
   const content = getQRContent();
@@ -1089,7 +1186,25 @@ addLiveListeners();
 
 // Init
 generateQR();
+
+// ============ VERSION TAG ============
+async function updateCommitHash() {
+    const repo = "jellybean1979/QRCodeGenerator";
+    const branch = "main";
+
+    try {
+        const response = await fetch(`https://api.github.com/repos/${repo}/commits/${branch}`);
+        const data = await response.json();
+        const hash = data.sha.substring(0, 7);
+
+        document.getElementById("versionTag").textContent =
+            `by Gary Langley — build ${hash}`;
+    } catch (err) {
+        document.getElementById("versionTag").textContent =
+            "by Gary Langley — build unknown";
+    }
+}
+updateCommitHash();
 </script>
 </body>
 </html>
-
